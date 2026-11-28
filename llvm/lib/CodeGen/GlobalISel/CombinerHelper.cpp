@@ -2322,9 +2322,20 @@ bool CombinerHelper::matchCombineUnmergeConstant(
   Register SrcReg = MI.getOperand(SrcIdx).getReg();
   // Break down the big constant in smaller ones.
   APInt Val;
-  if (!mi_match(SrcReg, MRI, m_GConstantOrFConstantBits(Val)))
-    return false;
+  if (!mi_match(SrcReg, MRI, m_GConstantOrFConstantBits(Val))) {
+    if (!SrcReg.isVirtual() || !MRI.hasOneUse(SrcReg))
+      return false;
 
+    MachineInstr *CopyMI = MRI.getVRegDef(SrcReg);
+    if (!CopyMI || CopyMI->getOpcode() != TargetOpcode::COPY ||
+        CopyMI->getNumOperands() != 2)
+      return false;
+
+    Register CopySrcReg = CopyMI->getOperand(1).getReg();
+    if (!CopySrcReg.isVirtual() ||
+        !mi_match(CopySrcReg, MRI, m_GConstantOrFConstantBits(Val)))
+      return false;
+  }
   LLT Dst0Ty = MRI.getType(MI.getOperand(0).getReg());
   unsigned ShiftAmt = Dst0Ty.getSizeInBits();
   // Unmerge a constant.
